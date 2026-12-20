@@ -23,6 +23,7 @@
 #include <unistd.h>
 
 #include <ft2build.h>
+#include <freetype/ftadvanc.h>
 #include FT_FREETYPE_H
 
 #include <psf1.h>
@@ -42,15 +43,21 @@ int main(int argc, char **argv) {
 	int width, height;
 	struct psf_interface *interface;
 	char *charset_name, *equivalence_name;
-	int gzip;
+	int gzip, print_bounds;
+	FT_ULong mref;
+	int usemref;
+	int rs;
 
 	interface = &psf2_interface;
 	width = 8;
 	height = 16;
 	charset_name = equivalence_name = NULL;
 	gzip = 0;
+	print_bounds = 0;
+	mref = 0;
+	usemref = 0;
 	for (;;) {
-		int opt = getopt(argc, argv, "12hgdw:r:c:e:");
+		int opt = getopt(argc, argv, "12hgdvM:w:r:c:e:");
 		if (opt < 0) {
 			break;
 		}
@@ -86,6 +93,13 @@ int main(int argc, char **argv) {
 			break;
 		case 'e':
 			equivalence_name = optarg;
+			break;
+		case 'v':
+			print_bounds = 1;
+			break;
+		case 'M':
+			mref = atol(optarg);
+			usemref = 1;
 			break;
 		default:
 			print_help(argv[0]);
@@ -138,11 +152,45 @@ int main(int argc, char **argv) {
 	}
 
 	{
-		int px = width * face->units_per_EM / face->max_advance_width;
+		FT_Short advance;
+		FT_UInt mindex;
+		int px;
 		int ideal_height;
+		if (usemref) {
+			mindex = FT_Get_Char_Index(face, mref);
+			FT_Fixed padvance;
+			error = FT_Get_Advance(face, mindex,
+					FT_LOAD_NO_SCALE, &padvance);
+			if (error) {
+				fprintf(stderr,
+"Failed to get mref horizontal advance for character %lu\n", mref);
+				return 1;
+			}
+			advance = padvance & 0xffff;
+		} else {
+			mindex = 0;
+			advance = face->max_advance_width;
+		}
+		px = width * face->units_per_EM / advance;
 		error = FT_Set_Pixel_Sizes(face, px, px);
-		ideal_height = (face->bbox.yMax - face->bbox.yMin) *
-			face->size->metrics.y_ppem / face->units_per_EM;
+		if (usemref) {
+			int ascend = face->bbox.yMax *
+				face->size->metrics.y_ppem /
+				face->units_per_EM;
+			error = FT_Load_Glyph(face, mindex,
+					FT_LOAD_RENDER | FT_LOAD_MONOCHROME);
+			if (error) {
+				fprintf(stderr,
+"Failed to get mref height for character %lu\n", mref);
+				return 1;
+			}
+			rs = ascend - face->glyph->bitmap_top;
+			ideal_height = face->glyph->linearVertAdvance >> 16;
+		} else {
+			ideal_height = (face->bbox.yMax - face->bbox.yMin) *
+				face->size->metrics.y_ppem / face->units_per_EM;
+			rs = 0;
+		}
 		if (ideal_height != height) {
 			fprintf(stderr,
 "Warning: Height not ideal for width (%d px specified, %d ideal)\n",
@@ -155,22 +203,26 @@ int main(int argc, char **argv) {
 		return 1;
 	}
 
-	return write_psf(width, height, interface, charset, equivalence, face,
-			output);
+	return write_psf(width, height, rs, interface, charset, equivalence,
+			face, output, print_bounds);
 }
 
 static void print_help(char *prog_name) {
 	fprintf(stderr,
-"Usage: %s (-1) (-2) (-g) (-h) (-w [char width]) (-r [char height])\n"
+"Usage: %s (-1) (-2) (-g) (-h) (-v) (-w [char width]) (-r [char height])\n"
 "               -c [char set] -e [equivalence file]\n"
+"               (-M mref)\n"
 "               [input font] [output font.psfu]\n"
 "    -1     : Output a psf1 file\n"
 "    -2     : Output a psf2 file (default)\n"
 "    -g     : Output a gzip compressed file\n"
 "    -h     : Show this help menu\n"
+"    -v     : Print bounding boxes of written glyphs\n"
 "    -w, -r : Sets character width and row count respectively (default: 8x16)\n"
 "    -c     : Specify a character set (see /usr/share/ttf2psf/charsets)\n"
 "    -e     : Specify an equivalence file (see /usr/share/ttf2psf/equivalence)\n"
+"    -M     : Provide a reference character code for the advance width of the font.\n"
+"             Takes an integer corresponding to a character, e.g. 77 for 'M'\n"
 			,
 			prog_name);
 }

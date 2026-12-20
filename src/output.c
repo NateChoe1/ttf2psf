@@ -26,13 +26,16 @@
 #include <read_unichars.h>
 
 struct glyph *read_face(FT_Face face, int *glyph_count);
-static int write_glyph(FT_Face face, int width, int height, FILE *output);
-static inline int get_bit(FT_Face face,
+static int write_glyph(FT_Face face, int width, int height, int rs,
+		FILE *output, int print_bounds);
+static inline int get_bit(const FT_Bitmap *bmp,
+		int left_edge, int top_edge, int right_edge, int bot_edge,
 		int row, int col, int width, int height);
 
-int write_psf(int width, int height, struct psf_interface *interface,
+int write_psf(int width, int height, int rs, struct psf_interface *interface,
 		FILE *charset_file, FILE *equivalence_file,
-		FT_Face face, FILE *output) {
+		FT_Face face, FILE *output,
+		int print_bounds) {
 	struct charset *charset;
 	struct glyph *iter;
 	FT_Error error;
@@ -110,8 +113,8 @@ next_equivalence:
 			equiv_redundant = true;
 		}
 		if (equiv_redundant) {
-			fputs("Warning: Equivalence file includes characters "
-					"not in the charset!\n", stderr);
+			fputs(
+"Warning: Equivalence file includes characters not in the charset!\n", stderr);
 		}
 	}
 	/* Generate charset */
@@ -132,7 +135,7 @@ next_equivalence:
 			face->glyph->bitmap.pixel_mode != FT_PIXEL_MODE_MONO) {
 			goto error;
 		}
-		if (write_glyph(face, width, height, output)) {
+		if (write_glyph(face, width, height, rs, output, print_bounds)) {
 			goto error;
 		}
 		iter = iter->next;
@@ -162,15 +165,35 @@ error:
 	return 1;
 }
 
-static int write_glyph(FT_Face face, int width, int height, FILE *output) {
+static int write_glyph(FT_Face face, int width, int height, int rs,
+		FILE *output, int print_bounds) {
+	const FT_GlyphSlot glyph = face->glyph;
+	const FT_Bitmap *bmp = &glyph->bitmap;
+	const FT_UShort
+		//x_ppem = face->size->metrics.x_ppem,
+		y_ppem = face->size->metrics.y_ppem;
+	const int max_height = face->bbox.yMax * y_ppem / face->units_per_EM;
+	const int
+		left_edge = glyph->bitmap_left,
+		top_edge = max_height - glyph->bitmap_top,
+		right_edge = left_edge + bmp->width,
+		bot_edge = top_edge + bmp->rows;
+
+	if (print_bounds) {
+		printf("%ld %ld\n", face->glyph->linearHoriAdvance >> 16,
+		                    face->glyph->linearVertAdvance >> 16);
+	}
+
 	for (int i = 0; i < height; ++i) {
 		for (int j = 0; j < (width+7) / 8; ++j) {
 			unsigned char curr_char;
 			curr_char = 0x00;
 			for (int k = 0; k < 8; ++k) {
 				curr_char <<= 1;
-				curr_char |= get_bit(face,
-						i, j*8 + k, width, height);
+				curr_char |= get_bit(bmp,
+						left_edge, top_edge,
+						right_edge, bot_edge,
+						i+rs, j*8 + k, width, height);
 			}
 			if (fputc(curr_char, output) == EOF) {
 				return 1;
@@ -180,22 +203,9 @@ static int write_glyph(FT_Face face, int width, int height, FILE *output) {
 	return 0;
 }
 
-static inline int get_bit(FT_Face face,
+static inline int get_bit(const FT_Bitmap *bmp,
+		int left_edge, int top_edge, int right_edge, int bot_edge,
 		int row, int col, int width, int height) {
-	const FT_GlyphSlot glyph = face->glyph;
-	const FT_Bitmap *bmp = &glyph->bitmap;
-	const FT_UShort 
-		//x_ppem = face->size->metrics.x_ppem,
-		// For now x_ppem isn't used
-		y_ppem = face->size->metrics.y_ppem;
-	const int max_height = face->bbox.yMax * y_ppem / face->units_per_EM;
-	const int
-		left_edge = glyph->bitmap_left,
-		top_edge = max_height - glyph->bitmap_top,
-		//right_edge = left_edge + bmp->pitch * 8,
-		right_edge = left_edge + bmp->width,
-		bot_edge = top_edge + bmp->rows;
-
 	if (col < left_edge || col >= right_edge ||
 			row < top_edge || row >= bot_edge) {
 		return 0;
