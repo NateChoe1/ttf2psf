@@ -1,6 +1,6 @@
 ## ttf2psf - a simple psf generator
 
-This just converts files to psf format with freetype, nothing else.
+This just converts files to psf format with freetype.
 
 ## Quickstart
 
@@ -54,3 +54,10 @@ in the public domain, but I feel like I should include this message.
 To write this program I've had to consult Alexey Gladkov's kbd utilities quite a
 bit (GPLv2 or later). I haven't copied any code from them, but I feel like they
 deserve some recognition.
+
+A couple of years after I wrote this program, WinterSys published a [Rust
+program](https://codeberg.org/WinterSys/TTF-to-PSF) which does the same thing.
+To be honest I wrote this program in high school with no knowledge of typography
+and very little documentation to reference for the psf file format, so there are
+probably bugs here. If something goes wrong, please leave an issue and feel free
+to try her program.
