@@ -30,7 +30,8 @@ struct psf_interface {
 	int (*write_separator)(FILE *output);
 };
 
-int write_psf(int width, int height, int rs, struct psf_interface *interface,
+int write_psf(int width, int height, int dx, int dy,
+		struct psf_interface *interface,
 		FILE *charset_file, FILE *equivalence_file,
 		FT_Face face, FILE *output,
 		int print_bounds);

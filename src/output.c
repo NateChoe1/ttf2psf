@@ -26,13 +26,14 @@
 #include <read_unichars.h>
 
 struct glyph *read_face(FT_Face face, int *glyph_count);
-static int write_glyph(FT_Face face, int width, int height, int rs,
+static int write_glyph(FT_Face face, int width, int height, int dx, int dy,
 		FILE *output, int print_bounds);
 static inline int get_bit(const FT_Bitmap *bmp,
 		int left_edge, int top_edge, int right_edge, int bot_edge,
 		int row, int col, int width, int height);
 
-int write_psf(int width, int height, int rs, struct psf_interface *interface,
+int write_psf(int width, int height, int dx, int dy,
+		struct psf_interface *interface,
 		FILE *charset_file, FILE *equivalence_file,
 		FT_Face face, FILE *output,
 		int print_bounds) {
@@ -135,7 +136,8 @@ next_equivalence:
 			face->glyph->bitmap.pixel_mode != FT_PIXEL_MODE_MONO) {
 			goto error;
 		}
-		if (write_glyph(face, width, height, rs, output, print_bounds)) {
+		if (write_glyph(face, width, height, dx, dy,
+					output, print_bounds)) {
 			goto error;
 		}
 		iter = iter->next;
@@ -165,7 +167,7 @@ error:
 	return 1;
 }
 
-static int write_glyph(FT_Face face, int width, int height, int rs,
+static int write_glyph(FT_Face face, int width, int height, int dx, int dy,
 		FILE *output, int print_bounds) {
 	const FT_GlyphSlot glyph = face->glyph;
 	const FT_Bitmap *bmp = &glyph->bitmap;
@@ -193,7 +195,7 @@ static int write_glyph(FT_Face face, int width, int height, int rs,
 				curr_char |= get_bit(bmp,
 						left_edge, top_edge,
 						right_edge, bot_edge,
-						i+rs, j*8 + k, width, height);
+						i+dy, j*8+k+dx, width, height);
 			}
 			if (fputc(curr_char, output) == EOF) {
 				return 1;

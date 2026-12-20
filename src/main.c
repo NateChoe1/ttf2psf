@@ -46,7 +46,7 @@ int main(int argc, char **argv) {
 	int gzip, print_bounds;
 	FT_ULong mref;
 	int usemref;
-	int rs;
+	int dx, dy;
 
 	interface = &psf2_interface;
 	width = 8;
@@ -56,8 +56,9 @@ int main(int argc, char **argv) {
 	print_bounds = 0;
 	mref = 0;
 	usemref = 0;
+	dx = dy = 0;
 	for (;;) {
-		int opt = getopt(argc, argv, "12hgdvM:w:r:c:e:");
+		int opt = getopt(argc, argv, "12hgdvM:w:r:c:e:x:y:");
 		if (opt < 0) {
 			break;
 		}
@@ -100,6 +101,12 @@ int main(int argc, char **argv) {
 		case 'M':
 			mref = atol(optarg);
 			usemref = 1;
+			break;
+		case 'x':
+			dx = atoi(optarg);
+			break;
+		case 'y':
+			dy = atoi(optarg);
 			break;
 		default:
 			print_help(argv[0]);
@@ -174,9 +181,6 @@ int main(int argc, char **argv) {
 		px = width * face->units_per_EM / advance;
 		error = FT_Set_Pixel_Sizes(face, px, px);
 		if (usemref) {
-			int ascend = face->bbox.yMax *
-				face->size->metrics.y_ppem /
-				face->units_per_EM;
 			error = FT_Load_Glyph(face, mindex,
 					FT_LOAD_RENDER | FT_LOAD_MONOCHROME);
 			if (error) {
@@ -184,12 +188,10 @@ int main(int argc, char **argv) {
 "Failed to get mref height for character %lu\n", mref);
 				return 1;
 			}
-			rs = ascend - face->glyph->bitmap_top;
 			ideal_height = face->glyph->linearVertAdvance >> 16;
 		} else {
 			ideal_height = (face->bbox.yMax - face->bbox.yMin) *
 				face->size->metrics.y_ppem / face->units_per_EM;
-			rs = 0;
 		}
 		if (ideal_height != height) {
 			fprintf(stderr,
@@ -203,7 +205,7 @@ int main(int argc, char **argv) {
 		return 1;
 	}
 
-	return write_psf(width, height, rs, interface, charset, equivalence,
+	return write_psf(width, height, dx, dy, interface, charset, equivalence,
 			face, output, print_bounds);
 }
 
@@ -211,7 +213,7 @@ static void print_help(char *prog_name) {
 	fprintf(stderr,
 "Usage: %s (-1) (-2) (-g) (-h) (-v) (-w [char width]) (-r [char height])\n"
 "               -c [char set] -e [equivalence file]\n"
-"               (-M mref)\n"
+"               (-M mref) (-x offset) (-y offset)\n"
 "               [input font] [output font.psfu]\n"
 "    -1     : Output a psf1 file\n"
 "    -2     : Output a psf2 file (default)\n"
@@ -222,7 +224,7 @@ static void print_help(char *prog_name) {
 "    -c     : Specify a character set (see /usr/share/ttf2psf/charsets)\n"
 "    -e     : Specify an equivalence file (see /usr/share/ttf2psf/equivalence)\n"
 "    -M     : Provide a reference character code for the advance width of the font.\n"
-"             Takes an integer corresponding to a character, e.g. 77 for 'M'\n"
+"    -x -y  : Sets the character offset in pixels (default: 0,0)\n"
 			,
 			prog_name);
 }
